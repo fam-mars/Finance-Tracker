@@ -9,6 +9,7 @@
 import type { FinancialState, StateEnvelope } from "../domain/types";
 import type { DerivedBundle } from "../domain/engine";
 import { setServerLogicEnabled } from "../domain/engine";
+import { authHeaders } from "./auth";
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 const API_KEY = import.meta.env.VITE_API_KEY ?? "";
@@ -93,10 +94,13 @@ export class LocalStorageFallbackError extends Error {
   }
 }
 
-function headers(extra: Record<string, string> = {}): HeadersInit {
-  const h: Record<string, string> = { ...extra };
-  if (API_KEY) h["X-Api-Key"] = API_KEY;
-  return h;
+/**
+ * De headers voor één aanroep. Welke authenticatie eronder zit staat in `auth.ts` en nergens
+ * anders -- de overstap naar MarsPA Identity is daar één registratie, niet een zoektocht door
+ * elke fetch hier.
+ */
+async function headers(extra: Record<string, string> = {}): Promise<HeadersInit> {
+  return { ...extra, ...(await authHeaders(API_KEY)) };
 }
 
 /**
@@ -107,7 +111,7 @@ function headers(extra: Record<string, string> = {}): HeadersInit {
  */
 export async function fetchState(): Promise<StateEnvelope> {
   if (!BASE) throw new LocalStorageFallbackError("Geen backend geconfigureerd");
-  const res = await fetch(`${BASE}/api/state`, { headers: headers() });
+  const res = await fetch(`${BASE}/api/state`, { headers: await headers() });
   if (!res.ok) throw new ApiError(res.status, `Laden mislukt (${res.status})`);
   return (await res.json()) as StateEnvelope;
 }
@@ -129,7 +133,7 @@ export async function saveState(state: FinancialState, baseRevision: number): Pr
     console.log("📤 Saving to backend:", BASE + "/api/state", "revision:", baseRevision);
     const res = await fetch(`${BASE}/api/state`, {
       method: "PUT",
-      headers: headers({
+      headers: await headers({
         "Content-Type": "application/json",
         "If-Match": `"${baseRevision}"`,
       }),
@@ -171,7 +175,7 @@ export async function deriveState(state: FinancialState, signal?: AbortSignal): 
   if (!BASE) throw new LocalStorageFallbackError("Geen backend geconfigureerd");
   const res = await fetch(`${BASE}/api/derive`, {
     method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
+    headers: await headers({ "Content-Type": "application/json" }),
     body: JSON.stringify(state),
     signal,
   });

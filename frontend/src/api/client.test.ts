@@ -158,3 +158,48 @@ describe("deriveState", () => {
     expect(off.USE_BACKEND_LOGIC).toBe(false);
   });
 });
+
+describe("authenticatie", () => {
+  it("stuurt de gedeelde sleutel wanneer er geen sessie is", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ revision: 1, updatedAt: "", state: emptyState }));
+    const client = await loadClient({ VITE_API_BASE_URL: BASE, VITE_API_KEY: "gedeeld" });
+
+    await client.fetchState();
+
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers["X-Api-Key"]).toBe("gedeeld");
+    expect(headers.Authorization).toBeUndefined();
+  });
+
+  it("stuurt een bearer-token zodra er een tokenbron is, en dan niet meer de sleutel", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ revision: 1, updatedAt: "", state: emptyState }));
+    const client = await loadClient({ VITE_API_BASE_URL: BASE, VITE_API_KEY: "gedeeld" });
+    const auth = await import("./auth");
+    auth.setAccessTokenProvider(() => "jwt-abc");
+
+    await client.fetchState();
+
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer jwt-abc");
+    // Nooit allebei: anders leunt een verlopen sessie stilletjes terug op de gedeelde sleutel
+    // en merkt niemand dat de nieuwe route stuk is.
+    expect(headers["X-Api-Key"]).toBeUndefined();
+
+    auth.resetAccessTokenProvider();
+  });
+
+  it("stuurt niets wanneer de tokenbron geen sessie heeft", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ revision: 1, updatedAt: "", state: emptyState }));
+    const client = await loadClient({ VITE_API_BASE_URL: BASE, VITE_API_KEY: "gedeeld" });
+    const auth = await import("./auth");
+    auth.setAccessTokenProvider(() => null);
+
+    await client.fetchState();
+
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers.Authorization).toBeUndefined();
+    expect(headers["X-Api-Key"]).toBeUndefined();
+
+    auth.resetAccessTokenProvider();
+  });
+});
