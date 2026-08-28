@@ -11,7 +11,8 @@ import {
 import type { ReactNode } from "react";
 import type { FinancialState } from "../domain/types";
 import {
-  ConflictError, EMPTY_STATE, HAS_BACKEND, USE_BACKEND_LOGIC, deriveState, fetchState, saveState,
+  ApiError, ConflictError, EMPTY_STATE, HAS_BACKEND, USE_BACKEND_LOGIC,
+  deriveState, fetchState, saveState,
 } from "../api/client";
 import { primeDerived } from "../domain/engine";
 import { DEMO_STATE } from "../domain/demoData";
@@ -249,6 +250,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         setErrorMessage(
           "Iemand anders heeft intussen opgeslagen. Herlaad om de nieuwste versie te zien; voer je wijziging daarna opnieuw in.",
         );
+      } else if (e instanceof ApiError) {
+        // De server heeft de gegevens gewéigerd. Het concept blijft staan en blijft 'dirty':
+        // doen alsof er is opgeslagen zou de gebruiker laten geloven dat zijn invoer bewaard is.
+        setStatus("error");
+        setErrorMessage(e.message);
       } else {
         saveLocalState(state, revisionRef.current);
         setDirty(false);
