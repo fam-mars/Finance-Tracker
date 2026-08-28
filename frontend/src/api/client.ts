@@ -150,7 +150,12 @@ export async function saveState(state: FinancialState, baseRevision: number): Pr
     console.log("✅ Successfully saved to backend");
     return (await res.json()) as StateEnvelope;
   } catch (e) {
-    if (e instanceof ConflictError || e instanceof LocalStorageFallbackError) throw e;
+    // ApiError moet hier doorheen. Slikt dit blok hem op, dan wordt een server die de gegevens
+    // wéigert (422 validatie, 401, 403) aan de gebruiker gemeld als "backend onbereikbaar,
+    // lokaal opgeslagen" — en denkt hij dat het gelukt is terwijl zijn invoer geweigerd is.
+    if (e instanceof ConflictError || e instanceof ApiError || e instanceof LocalStorageFallbackError) {
+      throw e;
+    }
     console.error("❌ Failed to save to API:", e instanceof Error ? e.message : e);
     throw new LocalStorageFallbackError("Backend onbereikbaar; wijzigingen opgeslagen lokaal");
   }
